@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TokenMon 仪表盘</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --bg:#0f172a;--card:#1e293b;--border:#334155;
+      --text:#f1f5f9;--text2:#94a3b8;--text3:#64748b;
+      --blue:#3b82f6;--green:#10b981;--purple:#8b5cf6;
+      --amber:#f59e0b;--red:#ef4444;--cyan:#06b6d4;--orange:#f97316;
+    }
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+    .header{background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);border-bottom:1px solid var(--border);padding:20px 32px;display:flex;justify-content:space-between;align-items:center}
+    .header h1{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px}
+    .header h1 .logo{width:32px;height:32px;background:linear-gradient(135deg,var(--blue),var(--purple));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+    .header-right{display:flex;align-items:center;gap:16px}
+    .ws-status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2)}
+    .ws-dot{width:8px;height:8px;border-radius:50%;background:var(--text3);transition:background .3s}
+    .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+    .refresh-btn{background:var(--card);border:1px solid var(--border);color:var(--text2);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px;transition:all .2s}
+    .refresh-btn:hover{border-color:var(--blue);color:var(--text)}
+    .main{padding:24px 32px;max-width:1440px;margin:0 auto}
+    .alert{background:linear-gradient(135deg,#7f1d1d,#991b1b);border:1px solid var(--red);border-radius:12px;padding:14px 20px;margin-bottom:20px;display:none;align-items:center;gap:10px;font-weight:500;font-size:14px}
+    .alert.show{display:flex}
+    .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-bottom:24px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;transition:border-color .2s}
+    .card:hover{border-color:var(--text3)}
+    .card-label{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+    .card-value{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+    .card-sub{font-size:12px;color:var(--text3);margin-top:4px}
+    .c-blue .card-value{color:var(--blue)}
+    .c-green .card-value{color:var(--green)}
+    .c-purple .card-value{color:var(--purple)}
+    .c-amber .card-value{color:var(--amber)}
+    .c-cyan .card-value{color:var(--cyan)}
+    .c-orange .card-value{color:var(--orange)}
+    .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px}
+    .panel-title{font-size:15px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+    .chart-wrap{position:relative;height:280px}
+    .full{grid-column:1/-1}
+    table{width:100%;border-collapse:collapse}
+    th{text-align:left;padding:10px 14px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+    td{padding:10px 14px;font-size:13px;border-bottom:1px solid rgba(51,65,85,.4);font-variant-numeric:tabular-nums}
+    tr:last-child td{border-bottom:none}
+    tbody tr{transition:background .15s}
+    tbody tr:hover{background:rgba(59,130,246,.04)}
+    .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(59,130,246,.12);color:var(--blue)}
+    .empty{text-align:center;padding:48px 20px;color:var(--text3)}
+    .empty-icon{font-size:40px;margin-bottom:12px}
+    .empty-text{font-size:14px}
+    .table-scroll{max-height:420px;overflow-y:auto}
+    .table-scroll::-webkit-scrollbar{width:6px}
+    .table-scroll::-webkit-scrollbar-track{background:transparent}
+    .table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+    .toast{position:fixed;top:20px;right:20px;background:var(--card);border:1px solid var(--blue);border-radius:8px;padding:12px 20px;font-size:13px;z-index:1000;opacity:0;transform:translateY(-10px);transition:all .3s;pointer-events:none}
+    .toast.show{opacity:1;transform:translateY(0)}
+    @media(max-width:1200px){.cards{grid-template-columns:repeat(3,1fr)}}
+    @media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:768px){
+      .cards{grid-template-columns:repeat(2,1fr)}
+      .charts{grid-template-columns:1fr}
+      .main{padding:16px}
+      .header{padding:16px}
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1><span class="logo">T</span> TokenMon 仪表盘</h1>
+    <div class="header-right">
+      <div class="ws-status"><span class="ws-dot" id="wsDot"></span><span id="wsLabel">连接中...</span></div>
+      <button class="refresh-btn" onclick="loadAll()">刷新</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="alert" id="alert">
+      <span style="font-size:20px">&#9888;</span>
+      <span id="alertMsg">今日 Token 用量已超限！</span>
+    </div>
+
+    <div class="cards">
+      <div class="card c-blue">
+        <div class="card-label">输入 Tokens</div>
+        <div class="card-value" id="vInput">0</div>
+        <div class="card-sub">今日</div>
+      </div>
+      <div class="card c-green">
+        <div class="card-label">输出 Tokens</div>
+        <div class="card-value" id="vOutput">0</div>
+        <div class="card-sub">今日</div>
+      </div>
+      <div class="card c-orange">
+        <div class="card-label">缓存 Tokens</div>
+        <div class="card-value" id="vCached">0</div>
+        <div class="card-sub" id="vCachedSub">今日</div>
+      </div>
+      <div class="card c-purple">
+        <div class="card-label">总 Tokens</div>
+        <div class="card-value" id="vTotal">0</div>
+        <div class="card-sub" id="vLimitLabel">今日</div>
+      </div>
+      <div class="card c-amber">
+        <div class="card-label">请求次数</div>
+        <div class="card-value" id="vReqs">0</div>
+        <div class="card-sub">今日</div>
+      </div>
+      <div class="card c-cyan">
+        <div class="card-label">预估费用</div>
+        <div class="card-value" id="vCost">$0.00</div>
+        <div class="card-sub">今日</div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="panel">
+        <div class="panel-title">&#128200; 周趋势</div>
+        <div class="chart-wrap"><canvas id="weeklyChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">&#127829; 模型分布</div>
+        <div class="chart-wrap"><canvas id="modelChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">&#128295; 来源分布</div>
+        <div class="chart-wrap"><canvas id="sourceChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">&#128176; 按模型费用</div>
+        <div class="chart-wrap"><canvas id="costChart"></canvas></div>
+      </div>
+      <div class="panel full">
+        <div class="panel-title">&#128203; 最近请求</div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>来源</th>
+                <th>模型</th>
+                <th style="text-align:right">输入</th>
+                <th style="text-align:right">输出</th>
+                <th style="text-align:right">缓存</th>
+                <th style="text-align:right">总计</th>
+              </tr>
+            </thead>
+            <tbody id="tbody">
+              <tr><td colspan="7" class="empty"><div class="empty-icon">&#128202;</div><div class="empty-text">暂无记录。开始使用代理后可查看数据。</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    var COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899','#84cc16'];
+
+    function fmt(n) {
+      return n.toLocaleString('en-US');
+    }
+
+    function fmtCost(n) {
+      if (n < 0.01 && n > 0) return '$' + n.toFixed(6);
+      return '$' + n.toFixed(4);
+    }
+
+    function fmtTime(ts) {
+      var d = new Date(ts);
+      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function fillWeekDates(stats) {
+      var map = {};
+      stats.forEach(function(s) { map[s.date] = s; });
+      var result = [];
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date();
+        d.setDate(d.getDate() - i);
+        var ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        result.push(map[ds] || { date: ds, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, cached_tokens: 0, request_count: 0 });
+      }
+      return result;
+    }
+
+    function shortDate(ds) {
+      var p = ds.split('-');
+      return parseInt(p[1]) + '/' + parseInt(p[2]);
+    }
+
+    Chart.defaults.color = '#94a3b8';
+    Chart.defaults.borderColor = '#334155';
+    Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+
+    var weeklyChart = new Chart(document.getElementById('weeklyChart'), {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [
+          { label: '输入', data: [], backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 4 },
+          { label: '输出', data: [], backgroundColor: 'rgba(16,185,129,0.7)', borderRadius: 4 },
+          { label: '缓存', data: [], backgroundColor: 'rgba(249,115,22,0.7)', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, ticks: { callback: function(v) { return fmt(v); } } }
+        },
+        plugins: { legend: { position: 'top', labels: { boxWidth: 12, padding: 16 } } }
+      }
+    });
+
+    var modelChart = new Chart(document.getElementById('modelChart'), {
+      type: 'doughnut',
+      data: { labels: [], datasets: [{ data: [], backgroundColor: COLORS, borderWidth: 0 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '60%',
+        plugins: {
+          legend: { position: 'right', labels: { padding: 12, boxWidth: 12, font: { size: 12 } } },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) { return ctx.label + ': ' + fmt(ctx.raw) + ' tokens'; }
+            }
+          }
+        }
+      }
+    });
+
+    var sourceChart = new Chart(document.getElementById('sourceChart'), {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [{ label: '总 Tokens', data: [], backgroundColor: COLORS.slice(0, 8), borderRadius: 4 }]
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { ticks: { callback: function(v) { return fmt(v); } }, grid: { color: 'rgba(51,65,85,0.5)' } },
+          y: { grid: { display: false } }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: function(ctx) { return fmt(ctx.raw) + ' tokens'; } } }
+        }
+      }
+    });
+
+    var costChart = new Chart(document.getElementById('costChart'), {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [
+          { label: '输入费用', data: [], backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 4 },
+          { label: '输出费用', data: [], backgroundColor: 'rgba(139,92,246,0.7)', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false } },
+          y: { ticks: { callback: function(v) { return '$' + v.toFixed(4); } } }
+        },
+        plugins: {
+          legend: { position: 'top', labels: { boxWidth: 12, padding: 16 } },
+          tooltip: { callbacks: { label: function(ctx) { return ctx.dataset.label + ': ' + fmtCost(ctx.raw); } } }
+        }
+      }
+    });
+
+    async function loadToday() {
+      var res = await fetch('/api/stats/today');
+      var d = await res.json();
+      document.getElementById('vInput').textContent = fmt(d.prompt_tokens);
+      document.getElementById('vOutput').textContent = fmt(d.completion_tokens);
+      document.getElementById('vCached').textContent = fmt(d.cached_tokens);
+      document.getElementById('vTotal').textContent = fmt(d.total_tokens);
+      document.getElementById('vReqs').textContent = d.request_count;
+      if (d.prompt_tokens > 0) {
+        var cacheRate = ((d.cached_tokens / d.prompt_tokens) * 100).toFixed(1);
+        document.getElementById('vCachedSub').textContent = '缓存率 ' + cacheRate + '%';
+      } else {
+        document.getElementById('vCachedSub').textContent = '今日';
+      }
+      if (d.dailyTokenLimit > 0) {
+        var pct = ((d.total_tokens / d.dailyTokenLimit) * 100).toFixed(1);
+        document.getElementById('vLimitLabel').textContent = '已用 ' + pct + '%（上限 ' + fmt(d.dailyTokenLimit) + '）';
+        if (d.total_tokens >= d.dailyTokenLimit) {
+          document.getElementById('alert').classList.add('show');
+          document.getElementById('alertMsg').textContent =
+            '今日 Token 用量已超限！' + fmt(d.total_tokens) + ' / ' + fmt(d.dailyTokenLimit) + '（' + pct + '%）';
+        } else {
+          document.getElementById('alert').classList.remove('show');
+        }
+      } else {
+        document.getElementById('vLimitLabel').textContent = '今日';
+        document.getElementById('alert').classList.remove('show');
+      }
+    }
+
+    async function loadCost() {
+      var today = new Date().toISOString().slice(0, 10);
+      var res = await fetch('/api/cost?start=' + today + '&end=' + today);
+      var d = await res.json();
+      document.getElementById('vCost').textContent = fmtCost(d.total_cost);
+
+      var models = d.by_model.map(function(m) { return m.model; });
+      var inputCosts = d.by_model.map(function(m) { return m.input_cost; });
+      var outputCosts = d.by_model.map(function(m) { return m.output_cost; });
+      costChart.data.labels = models;
+      costChart.data.datasets[0].data = inputCosts;
+      costChart.data.datasets[1].data = outputCosts;
+      costChart.update();
+    }
+
+    async function loadWeekly() {
+      var res = await fetch('/api/stats/weekly');
+      var raw = await res.json();
+      var stats = fillWeekDates(raw);
+      weeklyChart.data.labels = stats.map(function(s) { return shortDate(s.date); });
+      weeklyChart.data.datasets[0].data = stats.map(function(s) { return s.prompt_tokens; });
+      weeklyChart.data.datasets[1].data = stats.map(function(s) { return s.completion_tokens; });
+      weeklyChart.data.datasets[2].data = stats.map(function(s) { return s.cached_tokens; });
+      weeklyChart.update();
+    }
+
+    async function loadModels() {
+      var res = await fetch('/api/stats/by-model');
+      var d = await res.json();
+      if (d.length === 0) {
+        modelChart.data.labels = [];
+        modelChart.data.datasets[0].data = [];
+      } else {
+        modelChart.data.labels = d.map(function(m) { return m.model; });
+        modelChart.data.datasets[0].data = d.map(function(m) { return m.total_tokens; });
+        modelChart.data.datasets[0].backgroundColor = COLORS.slice(0, d.length);
+      }
+      modelChart.update();
+    }
+
+    async function loadSources() {
+      var res = await fetch('/api/stats/by-source');
+      var d = await res.json();
+      if (d.length === 0) {
+        sourceChart.data.labels = [];
+        sourceChart.data.datasets[0].data = [];
+      } else {
+        sourceChart.data.labels = d.map(function(s) { return s.source; });
+        sourceChart.data.datasets[0].data = d.map(function(s) { return s.total_tokens; });
+        sourceChart.data.datasets[0].backgroundColor = COLORS.slice(0, d.length);
+      }
+      sourceChart.update();
+    }
+
+    async function loadRecent() {
+      var res = await fetch('/api/records/recent?limit=50');
+      var d = await res.json();
+      var tbody = document.getElementById('tbody');
+      if (d.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty"><div class="empty-icon">&#128202;</div><div class="empty-text">暂无记录。开始使用代理后可查看数据。</div></td></tr>';
+        return;
+      }
+      tbody.innerHTML = d.map(function(r) {
+        return '<tr>' +
+          '<td>' + fmtTime(r.timestamp) + '</td>' +
+          '<td><span class="badge">' + r.source + '</span></td>' +
+          '<td>' + r.model + '</td>' +
+          '<td style="text-align:right">' + fmt(r.prompt_tokens) + '</td>' +
+          '<td style="text-align:right">' + fmt(r.completion_tokens) + '</td>' +
+          '<td style="text-align:right;color:var(--orange)">' + fmt(r.cached_tokens) + '</td>' +
+          '<td style="text-align:right;font-weight:600">' + fmt(r.total_tokens) + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function loadAll() {
+      Promise.all([loadToday(), loadWeekly(), loadModels(), loadSources(), loadRecent(), loadCost()]).catch(function(e) {
+        console.error('Failed to load data:', e);
+      });
+    }
+
+    function showToast(msg) {
+      var t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(function() { t.classList.remove('show'); }, 3000);
+    }
+
+    function connectWS() {
+      var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      var ws = new WebSocket(proto + '//' + location.host);
+
+      ws.onopen = function() {
+        document.getElementById('wsDot').classList.add('on');
+        document.getElementById('wsLabel').textContent = '实时连接';
+      };
+
+      ws.onmessage = function(e) {
+        var msg = JSON.parse(e.data);
+        if (msg.type === 'token-recorded') {
+          loadToday();
+          loadRecent();
+          loadCost();
+          showToast('新记录：' + msg.data.record.model + '（' + fmt(msg.data.record.total_tokens) + ' tokens）');
+        } else if (msg.type === 'threshold-exceeded') {
+          document.getElementById('alert').classList.add('show');
+          document.getElementById('alertMsg').textContent =
+            '今日 Token 用量已超限！' + fmt(msg.data.dailyTotal) + ' / ' + fmt(msg.data.limit);
+        }
+      };
+
+      ws.onclose = function() {
+        document.getElementById('wsDot').classList.remove('on');
+        document.getElementById('wsLabel').textContent = '已断开';
+        setTimeout(connectWS, 3000);
+      };
+
+      ws.onerror = function() { ws.close(); };
+    }
+
+    loadAll();
+    connectWS();
+    setInterval(loadAll, 60000);
+  </script>
+</body>
+</html>

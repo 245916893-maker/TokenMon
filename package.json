@@ -1,0 +1,33 @@
+{
+  "name": "token-monitor",
+  "version": "1.0.0",
+  "description": "Token usage monitor for LLM API - proxy, dashboard & CLI",
+  "main": "dist/index.js",
+  "bin": {
+    "tokenmon": "dist/cli/index.js"
+  },
+  "scripts": {
+    "build": "tsc && xcopy /E /I /Y src\\web\\public dist\\web\\public >nul",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "test": "node --test dist/**/*.test.js"
+  },
+  "keywords": ["token", "monitor", "llm", "api", "proxy"],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/express": "^5.0.6",
+    "@types/node": "^25.9.1",
+    "@types/ws": "^8.18.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.10.0",
+    "chalk": "^4.1.2",
+    "commander": "^15.0.0",
+    "express": "^5.2.1",
+    "ws": "^8.21.0"
+  }
+}
